@@ -1,22 +1,31 @@
 import 'dotenv/config'
 import pg from 'pg'
 
+const { Pool } = pg
 const connectionString = process.env.APP_DATABASE_URL || process.env.DATABASE_URL
 
 if (!connectionString) {
-  throw new Error('Missing APP_DATABASE_URL and DATABASE_URL. Configure a database connection in backend/.env.')
-}
-if (!process.env.APP_DATABASE_URL) {
-  console.warn('APP_DATABASE_URL is empty; backend is falling back to DATABASE_URL (owner connection). Configure APP_DATABASE_URL for least privilege.')
-}
-if (!process.env.JWT_SECRET) {
-  throw new Error('Missing JWT_SECRET. Set it in backend/.env before starting the server.')
+  throw new Error('Missing APP_DATABASE_URL or DATABASE_URL. Set the database connection in backend/.env.')
 }
 
-const { Pool } = pg
-
-// Supabase PostgreSQL connections use TLS.
 export const pool = new Pool({
   connectionString,
   ssl: { rejectUnauthorized: false },
 })
+
+export async function withActor(actorId, fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // SET LOCAL parameters accept nahi karta; set_config(..., true) transaction-scoped hai.
+    await client.query("SELECT set_config('app.actor_id', $1, true)", [actorId]);
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}

@@ -655,6 +655,38 @@ CREATE TRIGGER lesson_progress_no_update_delete
 BEFORE UPDATE OR DELETE ON lesson_progress
 FOR EACH ROW EXECUTE FUNCTION lesson_progress_immutable();
 
+-- Ownership guard: only the enrolled learner can record progress, and only
+-- on lessons that are not logically removed.
+CREATE OR REPLACE FUNCTION lesson_progress_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_actor uuid := app_actor_id();
+  v_learner uuid;
+  v_removed timestamptz;
+BEGIN
+  SELECT learner_id INTO v_learner FROM enrollments WHERE id = NEW.enrollment_id;
+  IF v_learner IS DISTINCT FROM v_actor THEN
+    RAISE EXCEPTION 'Progress can only be recorded by the enrolled learner'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT removed_at INTO v_removed FROM lessons WHERE id = NEW.lesson_id;
+  IF v_removed IS NOT NULL THEN
+    RAISE EXCEPTION 'Cannot complete a removed lesson'
+      USING ERRCODE = '23514';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS lesson_progress_guard_trg ON lesson_progress;
+CREATE TRIGGER lesson_progress_guard_trg
+BEFORE INSERT ON lesson_progress
+FOR EACH ROW EXECUTE FUNCTION lesson_progress_guard();
+
 -- Append-only activity log protection.
 CREATE OR REPLACE FUNCTION activity_log_immutable()
 RETURNS trigger
@@ -676,8 +708,8 @@ CREATE TRIGGER activity_no_truncate
 BEFORE TRUNCATE ON course_activity
 FOR EACH STATEMENT EXECUTE FUNCTION activity_log_immutable();
 
--- Instructor-only comments. Actor and course membership must be checked by backend
--- authorization before calling this insert. The trigger validates actor context.
+-- Comment actor and course membership must be checked by backend authorization
+-- before calling this insert. The trigger validates actor context.
 CREATE OR REPLACE FUNCTION course_activity_comment_guard()
 RETURNS trigger
 LANGUAGE plpgsql
