@@ -1,0 +1,85 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import useAuth from '../context/useAuth.js'
+import * as api from '../api/courseApi.js'
+import { EmptyState, LoadingState, Notice, PageHeading, ProgressBar, errorMessage, formatDate } from '../components/PageState.jsx'
+
+const tabs = [['lessons', 'Lessons'], ['learners', 'Learners'], ['activity', 'Activity']]
+
+function LessonsPanel({ course, canManage, enrollment, onChange }) {
+  const [editing, setEditing] = useState(null)
+  const [form, setForm] = useState({ title: '', content: '' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const lessons = course.lessons || []
+  async function save(event) {
+    event.preventDefault(); setBusy(true); setError('')
+    try {
+      if (editing === 'new') await api.addLesson(course.id, form)
+      else await api.editLesson(course.id, editing, form)
+      setForm({ title: '', content: '' }); setEditing(null); await onChange()
+    } catch (e) { setError(errorMessage(e, 'Lesson could not be saved.')) } finally { setBusy(false) }
+  }
+  async function remove(id) {
+    if (!window.confirm('Remove this lesson from the course?')) return
+    try { await api.removeLesson(course.id, id); await onChange() } catch (e) { setError(errorMessage(e, 'Lesson could not be removed.')) }
+  }
+  async function move(index, direction) {
+    const next = [...lessons]; const target = index + direction
+    if (target < 0 || target >= next.length) return
+    ;[next[index], next[target]] = [next[target], next[index]]
+    try { await api.reorderLessons(course.id, next.map((item) => item.id)); await onChange() } catch (e) { setError(errorMessage(e, 'Lesson order could not be changed.')) }
+  }
+  async function markComplete(id) {
+    try { await api.completeLesson(enrollment.id, id); await onChange() } catch (e) { setError(errorMessage(e, 'Progress could not be saved.')) }
+  }
+  return <div className="detail-columns"><section className="surface-card detail-main"><div className="section-title-row"><div><p className="form-eyebrow">COURSE CONTENT</p><h2>Lessons <span className="muted-count">{lessons.length}</span></h2></div>{canManage && <button className="button-secondary" onClick={() => { setEditing('new'); setForm({ title: '', content: '' }) }}>＋ Add lesson</button>}</div>
+    {error && <Notice>{error}</Notice>}
+    {editing && canManage && <form className="inline-editor app-form" onSubmit={save}><label>Lesson title<input required maxLength={200} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></label><label>Lesson content<textarea rows="5" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} /></label><div className="form-actions"><button className="button-quiet" type="button" onClick={() => setEditing(null)}>Cancel</button><button className="button-primary" disabled={busy}>{busy ? 'Saving…' : 'Save lesson'}</button></div></form>}
+    {!lessons.length ? <EmptyState title="No lessons yet">Add the first lesson to build this course.</EmptyState> : <ol className="lesson-list">{lessons.map((lesson, index) => <li className="lesson-row" key={lesson.id}><span className="lesson-number">{String(index + 1).padStart(2, '0')}</span><div className="lesson-copy"><h3>{lesson.title}</h3>{lesson.content_locked ? <p className="locked-copy">Enrol in this course to read the lesson.</p> : <p>{lesson.content || 'No lesson notes provided.'}</p>}</div>{lesson.completed && <span className="completed-mark">✓ Done</span>}{enrollment && !lesson.completed && <button className="button-secondary" onClick={() => markComplete(lesson.id)}>Mark complete</button>}{canManage && <div className="lesson-actions"><button className="icon-button" title="Move up" disabled={!index} onClick={() => move(index, -1)}>↑</button><button className="icon-button" title="Move down" disabled={index === lessons.length - 1} onClick={() => move(index, 1)}>↓</button><button className="icon-button" title="Edit lesson" onClick={() => { setEditing(lesson.id); setForm({ title: lesson.title, content: lesson.content || '' }) }}>✎</button><button className="icon-button danger-text" title="Remove lesson" onClick={() => remove(lesson.id)}>×</button></div>}</li>)}</ol>}
+  </section><aside className="surface-card course-side"><p className="form-eyebrow">YOUR PROGRESS</p><h2>{enrollment ? `${enrollment.lessons_completed ?? 0} of ${enrollment.lessons_total ?? lessons.length} complete` : 'A steady next step'}</h2>{enrollment && <ProgressBar value={enrollment.lessons_total ? (enrollment.lessons_completed / enrollment.lessons_total) * 100 : 0} />}<p>{enrollment ? `Course status: ${enrollment.status.replace('_', ' ')}` : 'Work through each lesson at your own pace.'}</p></aside></div>
+}
+
+function LearnersPanel({ course }) {
+  const [rows, setRows] = useState([]); const [users, setUsers] = useState([]); const [status, setStatus] = useState(''); const [q, setQ] = useState(''); const [emails, setEmails] = useState(''); const [result, setResult] = useState(null); const [error, setError] = useState('')
+  const load = useCallback(() => api.getEnrollments({ course_id: course.id, ...(status ? { status } : {}) }).then((r) => setRows(r.data || [])), [course.id, status])
+  useEffect(() => { load().catch((e) => setError(errorMessage(e, 'Learners could not be loaded.'))) }, [load])
+  useEffect(() => { api.getUsers({ role: 'learner', q, exclude_course_id: course.id, page_size: 8 }).then((r) => setUsers(r.data || [])).catch(() => setUsers([])) }, [course.id, q])
+  async function addLearner(id) { try { await api.enroll(course.id, id); await load() } catch (e) { setError(errorMessage(e, 'Learner could not be enrolled.')) } }
+  async function bulk(event) { event.preventDefault(); setError(''); try { setResult(await api.bulkEnroll(course.id, emails)); await load() } catch (e) { setError(errorMessage(e, 'Bulk enrollment failed.')) } }
+  async function exportCsv() { try { const response = await api.exportEnrollments(course.id); const url = URL.createObjectURL(response.data); const a = document.createElement('a'); a.href = url; a.download = 'course-progress.csv'; a.click(); URL.revokeObjectURL(url) } catch (e) { setError(errorMessage(e, 'CSV export failed.')) } }
+  return <div className="detail-columns"><section className="surface-card detail-main"><div className="section-title-row"><div><p className="form-eyebrow">COURSE ROSTER</p><h2>Enrolled learners <span className="muted-count">{rows.length}</span></h2></div><button className="button-secondary" onClick={exportCsv}>↓ Export progress CSV</button></div>
+    <div className="roster-controls"><select value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All progress states</option><option value="not_started">Not started</option><option value="in_progress">In progress</option><option value="completed">Completed</option></select></div>{error && <Notice>{error}</Notice>}
+    {rows.length ? <div className="roster-list">{rows.map((row) => <article className="roster-row" key={row.enrollment_id}><div className="person-avatar">{row.learner_name?.[0]?.toUpperCase()}</div><div className="roster-person"><strong>{row.learner_name}</strong><small>{row.learner_email}</small></div><span className={`status-pill status-${row.status}`}>{row.status.replace('_', ' ')}</span><span className="roster-progress">{row.lessons_completed}/{row.lessons_total} lessons</span><small>Last active {formatDate(row.last_progress_at)}</small></article>)}</div> : <EmptyState title="No learners enrolled">Use the enrollment tools to invite learners.</EmptyState>}
+    <div className="enroll-tools"><div><p className="form-eyebrow">ADD A LEARNER</p><h3>Enroll one person</h3><input placeholder="Search learner name or email" value={q} onChange={(e) => setQ(e.target.value)} />{users.map((person) => <button className="picker-row" key={person.id} onClick={() => addLearner(person.id)}><span>{person.name}<small>{person.email}</small></span><b>＋</b></button>)}</div><form className="app-form" onSubmit={bulk}><p className="form-eyebrow">BULK ENROLLMENT</p><h3>Invite by email</h3><label>Paste email addresses<textarea rows="5" value={emails} onChange={(e) => setEmails(e.target.value)} placeholder="One email per line, or comma separated" /></label><label className="upload-label">Or upload a CSV / text file<input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={async (e) => { const file = e.target.files?.[0]; if (file) setEmails(await file.text()) }} /></label><button className="button-primary">Process list</button>{result && <div className="bulk-result"><strong>Enrolled {result.summary?.enrolled ?? 0} · already enrolled {result.summary?.already_enrolled ?? 0} · unknown {result.summary?.unknown ?? 0}</strong>{result.results?.map((item, i) => <p key={`${item.email}-${i}`}><span>{item.email}</span><small>{item.status.replaceAll('_', ' ')}</small></p>)}</div>}</form></div>
+  </section></div>
+}
+
+function ActivityPanel({ course }) {
+  const [items, setItems] = useState([]); const [body, setBody] = useState(''); const [error, setError] = useState('')
+  const load = useCallback(() => api.getActivity(course.id).then((r) => setItems(r.data || [])), [course.id])
+  useEffect(() => { load().catch((e) => setError(errorMessage(e, 'Activity could not be loaded.'))) }, [load])
+  async function comment(event) { event.preventDefault(); try { await api.postComment(course.id, body); setBody(''); await load() } catch (e) { setError(errorMessage(e, 'Comment could not be posted.')) } }
+  return <section className="surface-card activity-panel"><div className="section-title-row"><div><p className="form-eyebrow">COURSE HISTORY</p><h2>Activity and notes</h2></div></div>{error && <Notice>{error}</Notice>}<form className="comment-form" onSubmit={comment}><textarea rows="3" maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Leave a note for this course…" required /><button className="button-primary">Post comment</button></form><div className="timeline">{items.map((item) => <article className="timeline-item" key={item.id}><span className="timeline-dot" /><div className="timeline-content"><div><strong>{item.actor?.name || 'Course team'}</strong><span className="event-type">{item.type.replaceAll('_', ' ')}</span><time>{formatDate(item.created_at, { dateStyle: 'medium', timeStyle: 'short' })}</time></div>{item.body && <p>{item.body}</p>}{item.details?.title && <p>{item.details.title}</p>}</div></article>)}</div>{!items.length && <EmptyState title="A fresh start">Course updates and comments will appear here.</EmptyState>}</section>
+}
+
+export default function CourseDetail() {
+  const { courseId } = useParams(); const { user } = useAuth(); const canManage = user?.role === 'instructor'
+  const [course, setCourse] = useState(null); const [progress, setProgress] = useState(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [tab, setTab] = useState('lessons'); const [busy, setBusy] = useState(false); const [editingCourse, setEditingCourse] = useState(false); const [categories, setCategories] = useState([]); const [courseForm, setCourseForm] = useState({ title: '', description: '', category_id: '' })
+  const load = useCallback(async () => { const result = await api.getCourse(courseId); setCourse(result.course); if (result.course?.my_enrollment?.id) { const own = await api.getProgress(result.course.my_enrollment.id); setProgress(own.progress) } else setProgress(null) }, [courseId])
+  useEffect(() => { let active = true; setLoading(true); load().catch((e) => active && setError(errorMessage(e, 'Course could not be loaded.'))).finally(() => active && setLoading(false)); return () => { active = false } }, [load])
+  async function refresh() { setError(''); try { await load() } catch (e) { setError(errorMessage(e, 'Course could not be refreshed.')) } }
+  async function transition(action) { setBusy(true); setError(''); try { await api.transitionCourse(course.id, action); await refresh() } catch (e) { setError(errorMessage(e, 'Course status could not be changed.')) } finally { setBusy(false) } }
+  async function join() { setBusy(true); setError(''); try { await api.enroll(course.id); await refresh() } catch (e) { setError(errorMessage(e, 'Enrollment failed.')) } finally { setBusy(false) } }
+  async function editCourse(event) { event.preventDefault(); setBusy(true); setError(''); try { await api.updateCourse(course.id, { ...courseForm, category_id: Number(courseForm.category_id) }); setEditingCourse(false); await refresh() } catch (e) { setError(errorMessage(e, 'Course could not be updated.')) } finally { setBusy(false) } }
+  if (loading) return <main className="app-page"><LoadingState label="Opening course…" /></main>
+  if (!course) return <main className="app-page"><Notice>{error || 'Course not found.'}</Notice><Link className="text-link" to="/app/courses">← Back to courses</Link></main>
+  const enrollment = progress || (course.my_enrollment ? { ...course.my_enrollment, lessons_total: course.lessons?.length || 0, lessons_completed: (course.lessons || []).filter((l) => l.completed).length } : null)
+  const canEnroll = !canManage && course.status === 'published' && !course.my_enrollment
+  return <main className="app-page"><Link className="back-link" to="/app/courses">← All courses</Link><PageHeading eyebrow={`${course.category_name || 'COURSE'} · ${course.status.toUpperCase()}`} title={course.title} description={course.description || 'A focused learning path to build practical skills.'} action={canManage ? <div className="heading-actions">{course.status !== 'archived' && <button className="button-secondary" onClick={async () => { try { const result = await api.getCategories(); setCategories(result.data || []); setCourseForm({ title: course.title, description: course.description || '', category_id: String(course.category_id) }); setEditingCourse(true) } catch (e) { setError(errorMessage(e, 'Categories could not be loaded.')) } }}>Edit course</button>}{course.status === 'draft' && <button className="button-primary" disabled={busy || !course.lessons?.length} onClick={() => transition('publish')}>Publish course</button>}{course.status === 'published' && <button className="button-secondary" disabled={busy} onClick={() => transition('archive')}>Archive</button>}{course.status === 'archived' && <button className="button-primary" disabled={busy || !course.lessons?.length} onClick={() => transition('restore')}>Restore course</button>}</div> : canEnroll ? <button className="button-primary" disabled={busy} onClick={join}>{busy ? 'Joining…' : 'Enroll in course'}</button> : <span className={`status-pill status-${course.status}`}>{course.status.replace('_', ' ')}</span>} />
+    {editingCourse && <div className="dialog-backdrop"><section className="dialog-card" role="dialog" aria-modal="true"><button className="dialog-close icon-button" onClick={() => setEditingCourse(false)} aria-label="Close">×</button><p className="form-eyebrow">COURSE BUILDER</p><h2>Edit course details</h2><form className="app-form" onSubmit={editCourse}><label>Title<input required maxLength={200} value={courseForm.title} onChange={(e) => setCourseForm({ ...courseForm, title: e.target.value })} /></label><label>Category<select required value={courseForm.category_id} onChange={(e) => setCourseForm({ ...courseForm, category_id: e.target.value })}>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Description<textarea rows="5" value={courseForm.description} onChange={(e) => setCourseForm({ ...courseForm, description: e.target.value })} /></label><div className="form-actions"><button className="button-quiet" type="button" onClick={() => setEditingCourse(false)}>Cancel</button><button className="button-primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button></div></form></section></div>}
+    {error && <Notice>{error}</Notice>}<div className="course-facts"><span>By <strong>{course.instructor_name}</strong></span><span>{course.lessons?.length || 0} lessons</span><span>Created {formatDate(course.created_at, { dateStyle: 'medium' })}</span>{course.my_enrollment && <span className={`status-pill status-${course.my_enrollment.status}`}>Enrolled · {course.my_enrollment.status.replace('_', ' ')}</span>}</div>
+    <div className="course-tabs" role="tablist">{tabs.filter(([key]) => canManage || key === 'lessons' || (key === 'activity' && Boolean(course.my_enrollment))).map(([key, label]) => <button role="tab" aria-selected={tab === key} className={tab === key ? 'course-tab active' : 'course-tab'} key={key} onClick={() => setTab(key)}>{label}</button>)}</div>
+    {tab === 'lessons' && <LessonsPanel course={course} canManage={canManage} enrollment={enrollment} onChange={refresh} />}{tab === 'learners' && canManage && <LearnersPanel course={course} />}{tab === 'activity' && <ActivityPanel course={course} />}
+  </main>
+}
