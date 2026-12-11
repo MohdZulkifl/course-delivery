@@ -13,7 +13,20 @@ import alertsRouter from './routes/alerts.js'
 
 const app = express()
 
-app.use(cors({ origin: process.env.CLIENT_ORIGIN }))
+const allowedOrigins = new Set([
+  'https://course-delivery-project.vercel.app',
+  ...(process.env.CLIENT_ORIGIN || 'http://localhost:5173')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/$/, ''))
+    .filter(Boolean),
+])
+
+app.use(cors({
+  origin: (origin, callback) => {
+    // Requests without an Origin header (for example, health checks) are not browser CORS requests.
+    callback(null, !origin || allowedOrigins.has(origin.replace(/\/$/, '')))
+  },
+}))
 app.use(express.json())
 app.use('/api/health', healthRouter)
 app.use('/api/auth', authRouter)
