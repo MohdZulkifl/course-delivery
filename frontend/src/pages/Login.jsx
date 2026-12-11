@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import useAuth from '../context/useAuth.js'
+import DemoAccounts from '../components/DemoAccounts.jsx'
 
 function getErrorMessage(error) {
   if (error.response?.status === 429) return 'Too many attempts. Please wait a few minutes and try again.'
@@ -16,6 +17,12 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  function useDemoAccount(account) {
+    setEmail(account.email)
+    setPassword(account.password)
+    setError('')
+  }
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -91,6 +98,8 @@ export default function Login() {
           <p className="switch-auth">New here? <Link to="/signup">Create an account</Link></p>
           <p className="form-footnote">By continuing, you agree to use your account responsibly.</p>
         </div>
+
+        <DemoAccounts onUseAccount={useDemoAccount} />
       </section>
     </main>
   )

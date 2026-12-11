@@ -38,7 +38,6 @@ export default function Navbar() {
       {user && <div className="primary-nav">{links.map(([to, label]) => <NavLink end={to === '/app'} key={to} to={to} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
         {label}{label === 'Alerts' && alertCount > 0 && <span className="nav-badge">{alertCount}</span>}
       </NavLink>)}</div>}
-      <NavLink to="/health" className={({ isActive }) => `nav-link health-nav${isActive ? ' active' : ''}`}>System status</NavLink>
       {user ? <div className="account-actions"><span className="user-chip"><span className="avatar-dot">{user.name?.[0]?.toUpperCase() || 'U'}</span><span>{user.name}</span><small>{user.role}</small></span><button className="nav-button" type="button" onClick={handleLogout}>Log out</button></div> : <div className="account-actions"><NavLink to="/login" className="nav-link">Log in</NavLink><Link className="nav-cta" to="/signup">Create account</Link></div>}
     </nav>
   </header>
