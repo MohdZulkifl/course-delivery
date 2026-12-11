@@ -10,7 +10,7 @@ function getErrorMessage(error) {
 export default function Signup() {
   const { register } = useAuth()
   const navigate = useNavigate()
-  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '', role: '' })
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' })
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -37,7 +37,6 @@ export default function Signup() {
         name: form.name.trim(),
         email: form.email.trim(),
         password: form.password,
-        role: form.role,
       })
       navigate('/app', { replace: true })
     } catch (requestError) {
@@ -75,13 +74,6 @@ export default function Signup() {
             <label className="field-label" htmlFor="signup-email">Email address</label>
             <input id="signup-email" type="email" autoComplete="email" placeholder="you@example.com" value={form.email} onChange={update('email')} required />
 
-            <label className="field-label" htmlFor="signup-role">Account type</label>
-            <select id="signup-role" value={form.role} onChange={update('role')} required>
-              <option value="" disabled>Select your account type</option>
-              <option value="learner">Learner</option>
-              <option value="instructor">Instructor</option>
-            </select>
-
             <label className="field-label" htmlFor="signup-password">Password</label>
             <div className="password-field">
               <input id="signup-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="At least 8 characters" value={form.password} onChange={update('password')} required minLength={8} />
@@ -98,7 +90,7 @@ export default function Signup() {
           </form>
 
           <p className="switch-auth">Already have an account? <Link to="/login">Sign in</Link></p>
-          <p className="form-footnote">Choose the account type that fits you.</p>
+          <p className="form-footnote">New accounts are created as learners.</p>
         </div>
       </section>
     </main>

@@ -1,7 +1,6 @@
 import axios from 'axios'
 
-const apiUrl = import.meta.env.VITE_API_URL
-if (!apiUrl) throw new Error('VITE_API_URL is not set. Configure it in frontend/.env.local.')
+const apiUrl = import.meta.env.VITE_API_URL || 'https://course-delivery-ttgd.onrender.com'
 
 const api = axios.create({
   baseURL: apiUrl.replace(/\/$/, ''),
