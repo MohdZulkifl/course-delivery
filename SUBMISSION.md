@@ -3,7 +3,7 @@
 ## Links
 
 - **GitHub repository:** https://github.com/MohdZulkifl/course-delivery
-- **Live application:** https://course-delivery-tau.vercel.app/login
+- **Live application:** https://course-delivery-tau.vercel.app
 
 ## Demo credentials
 
