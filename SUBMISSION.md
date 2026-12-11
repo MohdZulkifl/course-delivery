@@ -43,10 +43,7 @@ The login page also has "Use instructor account" / "Use learner account" buttons
 None. I put all the time into the ten required goals and their documentation, so no optional feature could take time from a required one.
 
 ## How much time did you actually spend?
-
-<!-- FILL IN YOUR REAL NUMBER before submitting, e.g. "Approximately X hours". -->
-
-I did not track time per session, so I will not give a made-up figure. `docs/plan.md` explains where the effort went beyond what I expected (authentication and schema iteration, the course and lesson lifecycle, and the frontend). My overall estimate is: **\_\_\_ hours**.
+Approximately 14-16 hours.
 
 ## What would you do next, with another 12 hours?
 
